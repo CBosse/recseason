@@ -314,8 +314,10 @@ and schedule-change delivery preferences are not implemented yet.
 Field creation and updates now enforce the editor's schema at the database boundary:
 bounded nonblank names, valid same-day opening hours, unique valid weekdays, boolean
 lighting, and ZIP codes for unlit fields. Unknown properties are rejected. The production
-preflight checks existing field compatibility. This does not yet prove that privileged
-direct field deletions or hours changes preserve all game references and bookings.
+preflight checks existing field compatibility. Candidate rules deny all direct field
+updates and deletions; hours changes and removals go only through the league service
+transactions, which check game references and bookings (emulator workflows cover both).
+The live app needs the service switched on and the rules deployed before these work.
 Season-setting writes also require valid calendar dates spanning at most 366 days,
 integer durations of 1-1440 minutes, buffers of 0-1440 minutes, and 1-20 rounds.
 These database checks complement, but do not replace, application checks that
@@ -335,8 +337,12 @@ Unchanged legacy fields do not block unrelated edits. Cancellation and reschedul
 are restricted to unscored games; live games can become final, and final results
 remain final when corrected with an audit reason. Organizer scoring uses the same
 inning, half, ball, strike, and out bounds as assigned scorekeepers. Reopening scored
-games is not supported. Cross-game scheduling constraints still need further
-database hardening.
+games is not supported. Cross-game scheduling constraints are checked by the league
+service for single-game creation (once switched on in the live app) and by the browser against a fresh schedule snapshot
+for edits and publication; the schedule revision serializes those writes. Rules cannot
+query other games, so an organizer who bypasses the browser could still double-book.
+The production audit now counts double-booked games (`gamesDoubleBooked`) so this is
+detected before and during a season.
 An internal server team-removal transaction now rejects references from players,
 roster projections, home/away games, linked users, invitations, RSVPs and attendance,
 including archived/history records. Empty removal checks the organizer's current
@@ -351,8 +357,12 @@ uses this endpoint without a direct-write fallback. Candidate rules deny all dir
 team deletions, including privileged batches that advance both revisions. The local
 workflow races server removal against an authenticated roster write. Production
 team removal is temporarily unavailable until the hosted endpoint is configured;
-the candidate rules also still need deployment. Malformed privileged profile links
-remain a separate integrity gap, so this does not prove every reference invariant.
+the candidate rules also still need deployment. Profiles cannot gain or
+change links directly: creation is link-free, administrators may only edit names and
+reminder settings, and links come from invitation acceptance or the account-access
+service, which both validate them. Profiles written before these rules are checked by
+the production audit (`profilesWithLinksThatDoNotFitRole`, with problem codes under
+`profileLinkProblems`); fix any it reports through the account-access tool.
 The authenticated emulator workflow verifies an atomic 12-team, 66-game, one-field
 round-robin publication, exact persisted records, and complete rollback when the last
 game references a missing field. It also checks that fixture games do not conflict.
