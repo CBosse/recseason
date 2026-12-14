@@ -17,6 +17,7 @@ import { openProfileAccessEditor } from './profile-access-editor.mjs';
 import { gameCreationEndpoint, requestGameCreation } from './game-creation-client.mjs';
 import { createSubscriptions, writeResult } from './data-lifecycle.mjs';
 import { createPendingWrites } from './pending-writes.mjs';
+import { dbErrorMessage, connectTimeoutMessage, connectionNotice } from './connection-status.mjs';
 import { scoreUpdate, standings } from './results.mjs';
 import { newPlayerProfile } from './accounts.mjs';
 import { openGameEditor, validateGame, hasRecordedScore } from './game-editor.mjs';
@@ -226,7 +227,7 @@ onAuthStateChanged(auth, async (user) => {
       currentUser = null;
       _pendingDisplayName = null;
       showAuthScreen();
-      showAuthError('Unable to load your account. Please sign in again.');
+      showAuthError(navigator.onLine ? 'Unable to load your account. Please sign in again.' : "You're offline. Reconnect, then sign in again.");
       return;
     }
     if (generation !== authGeneration) return;
@@ -462,7 +463,7 @@ function startListeners() {
   _connectTimeout = setTimeout(() => {
     if (!allReady()) {
       document.getElementById('loading-overlay').style.display = 'none';
-      showBanner('Could not connect to database. Check Firestore rules.', 'error');
+      showBanner(connectTimeoutMessage({ online: navigator.onLine }), navigator.onLine ? 'error' : 'pending');
       renderCurrentView();
     }
   }, 10000);
@@ -567,10 +568,12 @@ function checkReady() {
 
 function showDbError(err) {
   console.error('Firestore error:', err);
-  const msg = err?.code === 'permission-denied'
-    ? 'Database permission denied. Check Firestore security rules.'
-    : `Database error: ${err?.message ?? err}`;
-  showBanner(msg, 'error');
+  showBanner(dbErrorMessage(err, { online: navigator.onLine }), 'error');
+}
+
+// Phones drop signal often. Say so plainly instead of letting a save or load look stuck.
+for (const name of ['online', 'offline']) {
+  window.addEventListener(name, () => { const { message, type } = connectionNotice(navigator.onLine); showBanner(message, type); });
 }
 
 function firestoreWrite(p) { return writeResult(p, showDbError); }
