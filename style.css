@@ -935,6 +935,7 @@ body {
 .db-banner--error { background: #b1361b; color: #fff; }
 #db-banner button { position: absolute; right: 8px; top: 8px; width: 32px; height: 32px; color: inherit; background: transparent; border: 0; font-size: 24px; cursor: pointer; }
 .db-banner--success { background: #1e6b4a; color: #fff; }
+.db-banner--pending { background: #24506b; color: #fff; }
 
 #loading-overlay {
   position: fixed;

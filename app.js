@@ -16,6 +16,7 @@ import { profileAccessEndpoint, requestProfileAccess } from './profile-access-cl
 import { openProfileAccessEditor } from './profile-access-editor.mjs';
 import { gameCreationEndpoint, requestGameCreation } from './game-creation-client.mjs';
 import { createSubscriptions, writeResult } from './data-lifecycle.mjs';
+import { createPendingWrites } from './pending-writes.mjs';
 import { scoreUpdate, standings } from './results.mjs';
 import { newPlayerProfile } from './accounts.mjs';
 import { openGameEditor, validateGame, hasRecordedScore } from './game-editor.mjs';
@@ -687,12 +688,21 @@ async function showCheckIn(game, teamId, teamName) {
     }));
 }
 
+// RSVP writes are acknowledged by the server; offline they stay pending until reconnect,
+// and closing the tab before then drops the change.
+const pendingRsvps = createPendingWrites({ onChange: ({ count, slow, failed }) => {
+  if (!slow) return;
+  if (count > 0) showBanner('Saving your RSVP. Keep this page open until it finishes.', 'pending');
+  else if (!failed) showBanner('RSVP saved.', 'success');
+} });
+window.addEventListener('beforeunload', event => pendingRsvps.guardUnload(event));
+
 function setRsvp(gameId, status, playerId, playerName, teamId) {
   const game = state.games.find(g => g.id === gameId);
   if (!playerId || !game || game.status !== 'scheduled') return;
-  firestoreWrite(setDoc(doc(db, 'rsvps', `${gameId}_${playerId}`), {
+  firestoreWrite(pendingRsvps.track(setDoc(doc(db, 'rsvps', `${gameId}_${playerId}`), {
     gameId, playerId, playerName, teamId: teamId || null, status, ...rsvpSchedule(game),
-  }));
+  })));
 }
 
 function editUserAccess(target) {
@@ -2212,7 +2222,7 @@ function showBanner(msg, type = 'error') {
   const close = document.createElement('button'); close.type = 'button'; close.textContent = '\u00d7';
   close.setAttribute('aria-label', 'Dismiss notification'); close.title = 'Dismiss notification';
   close.onclick = () => { clearTimeout(el._t); el.style.display = 'none'; }; el.append(close);
-  if (type !== 'error') el._t = setTimeout(() => { el.style.display = 'none'; }, 6000);
+  if (type !== 'error' && type !== 'pending') el._t = setTimeout(() => { el.style.display = 'none'; }, 6000);
 }
 
 function escHtml(str) {
