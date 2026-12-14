@@ -1,5 +1,6 @@
+import { serviceEndpoint } from './league-service.mjs';
 const path = '/api/fields/delete';
-export const fieldDeletionEndpoint = localMode => localMode ? `http://127.0.0.1:8082${path}` : null;
+export const fieldDeletionEndpoint = localMode => serviceEndpoint(path, localMode, 'fieldRemoval');
 
 export async function requestFieldDeletion({ endpoint, fieldId, expectedScheduleRevision, user, isCurrent, fetcher = fetch }) {
   if (!endpoint) throw new Error('Field removal is unavailable until the league service is enabled.');

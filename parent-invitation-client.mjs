@@ -1,8 +1,9 @@
-const productionEndpoint = 'https://recseason-api-327987648702.us-central1.run.app/api/parent-invitations/accept';
+import { serviceEndpoint } from './league-service.mjs';
+
 const path = '/api/parent-invitations/accept';
 
 export function parentInvitationEndpoint(localMode) {
-  return localMode ? `http://127.0.0.1:8082${path}` : productionEndpoint;
+  return serviceEndpoint(path, localMode, 'parentInvitations');
 }
 
 export async function requestParentAcceptance({ endpoint, invitationId, user, isCurrent, fetcher = fetch }) {
