@@ -11,7 +11,7 @@ test('local mode always uses the local service', () => {
 
 test('live endpoints exist only for features switched on, over HTTPS', () => {
   assert.equal(new URL(LEAGUE_SERVICE_ORIGIN).protocol, 'https:');
-  for (const feature of ['parentInvitations', 'fieldUpdates', 'fieldRemoval', 'teamRemoval', 'accountAccess']) {
+  for (const feature of ['parentInvitations', 'fieldUpdates', 'fieldRemoval', 'teamRemoval', 'accountAccess', 'gameCreation']) {
     assert.equal(LIVE_FEATURES[feature], true);
     assert.equal(serviceEndpoint('/api/p', false, feature), `${LEAGUE_SERVICE_ORIGIN}/api/p`);
   }

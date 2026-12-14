@@ -1,9 +1,11 @@
 # League Service Switch-On
 
-This change points four organizer tools in the live app at the authenticated
-league service on Cloud Run: field editing, field removal, team removal and
-account access changes. Parent invitation acceptance already uses the service.
-The service code for all five routes is in `server/reminder-http.mjs`. The
+This change points five organizer tools in the live app at the authenticated
+league service on Cloud Run: field editing, field removal, team removal,
+account access changes and adding a single game. Adding a game through the
+service checks for double bookings inside one database transaction, instead of
+only in the browser. Parent invitation acceptance already uses the service.
+The service code for all six routes is in `server/reminder-http.mjs`. The
 database rules already deny direct field updates and removals, team removal and
 role changes, so these tools show as disabled in the live app until this change
 ships.
@@ -20,14 +22,15 @@ disabled, as it did before.
 
 1. **Confirm the running service revision.** In Cloud Run, record the current
    revision and image digest for `recseason-api` in `us-central1`. Confirm the
-   image was built from a commit at or after `7c9fb3a` (account access routes)
-   and `cfff4d4` (field updates). If it is older, build and deploy the reviewed
+   image was built from a commit at or after `38aeb77` (game creation), which
+   also includes account access (`7c9fb3a`) and field updates (`cfff4d4`). If it
+   is older, build and deploy the reviewed
    commit first, following `api-deployment.md` steps 3 to 5.
 2. **Check the routes without signing in.** From a terminal, send a POST with no
    token to each route and expect `401`, then an `OPTIONS` preflight with
    `Origin: https://cbosse.github.io` and expect the origin echoed back:
    `/api/fields/update`, `/api/fields/delete`, `/api/teams/delete`,
-   `/api/accounts/access`. A `404` means the revision is too old.
+   `/api/accounts/access`, `/api/games/create`. A `404` means the revision is too old.
 3. **Save the live rules.** Run `node scripts/audit-production.mjs`. It writes a
    rules snapshot under `.tools/production-audit` for rollback and reports
    reference problems. Stop if it reports issues in fields, teams or users.
@@ -41,13 +44,16 @@ disabled, as it did before.
 
 6. Merge. The Pages workflow runs the full test suite, deploys, and verifies the
    live release files against the build.
-7. Signed in as the site admin, on a test field and test team created for this
-   check (not pilot data):
-   - edit the test field's hours and save, then reload and confirm;
-   - remove the test field;
-   - remove the empty test team;
+7. Signed in as the site admin, with test records created for this check (not
+   pilot data): two test teams, a spare empty test team and two test fields.
+   - edit one test field's hours and save, then reload and confirm;
+   - add one game between the two test teams on that field, then try a second
+     game for the same field and time and confirm it is refused as a conflict;
+   - remove the other, unused test field;
+   - remove the spare empty test team;
    - change a test account's role, reload, and confirm the new access.
-   Then repeat one edit on a phone.
+   Then repeat one edit on a phone. Leave the test game and its teams for later
+   cleanup, since removal refuses teams and fields that games still use.
 8. Confirm a player account still cannot see the organizer tools.
 
 ## Rollback

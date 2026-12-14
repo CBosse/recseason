@@ -11,6 +11,7 @@ export const LIVE_FEATURES = Object.freeze({
   fieldRemoval: true,
   teamRemoval: true,
   accountAccess: true,
+  gameCreation: true,
 });
 
 export function serviceEndpoint(path, localMode, feature) {

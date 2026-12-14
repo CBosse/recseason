@@ -1,6 +1,7 @@
 import { validateGameCreation } from './game-creation.mjs';
+import { serviceEndpoint } from './league-service.mjs';
 const path = '/api/games/create';
-export const gameCreationEndpoint = local => local ? `http://127.0.0.1:8082${path}` : null;
+export const gameCreationEndpoint = local => serviceEndpoint(path, local, 'gameCreation');
 const refresh = message => Object.assign(new Error(message), { requiresRefresh: true });
 const uncertain = () => refresh('Creation could not be confirmed. Close this form and check the schedule before adding another game.');
 export async function requestGameCreation({ endpoint, gameId, expectedScheduleRevision, values, user, isCurrent, fetcher = fetch }) {
