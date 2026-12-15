@@ -847,3 +847,50 @@ test('expired and revoked invitations cannot update a profile', async () => {
     await assertFails(batch.commit());
   }
 });
+
+test('access ends on the next request after a role, link or player record changes', async () => {
+  const admin = async change => env.withSecurityRulesDisabled(async context => change(context.firestore()));
+  await admin(async db => {
+    await setDoc(doc(db, 'users', 'lc-manager'), profile('lc-manager', 'teamManager', { linkedTeamId: 'a' }));
+    await setDoc(doc(db, 'users', 'lc-organizer'), profile('lc-organizer', 'leagueManager'));
+    await setDoc(doc(db, 'players', 'lc-p'), { name: 'Lifecycle', teamId: 'a', phone: '' });
+    await setDoc(doc(db, 'teamRoster', 'lc-p'), rosterEntry({ name: 'Lifecycle', teamId: 'a' }));
+    await setDoc(doc(db, 'users', 'lc-captain'), profile('lc-captain', 'captain', { linkedTeamId: 'a', linkedPlayerId: 'lc-p' }));
+    await setDoc(doc(db, 'users', 'lc-parent'), profile('lc-parent', 'parent', { linkedPlayerIds: ['lc-p'] }));
+  });
+  const roster = uid => getDoc(doc(dbFor(uid), 'teamRoster', 'teammate'));
+  const privatePlayer = uid => getDoc(doc(dbFor(uid), 'players', 'teammate'));
+
+  // Before any change, each account has its expected access.
+  await assertSucceeds(roster('lc-manager'));
+  await assertSucceeds(privatePlayer('lc-manager'));
+  await assertSucceeds(roster('lc-captain'));
+  await assertSucceeds(getDoc(doc(dbFor('lc-parent'), 'players', 'lc-p')));
+  await assertSucceeds(getDoc(doc(dbFor('lc-organizer'), 'users', 'scorer')));
+
+  // A manager moved to another team loses the first team at once; demoted, loses both.
+  await admin(db => updateDoc(doc(db, 'users', 'lc-manager'), { linkedTeamId: 'b' }));
+  await assertFails(roster('lc-manager'));
+  await assertFails(privatePlayer('lc-manager'));
+  await assertSucceeds(getDoc(doc(dbFor('lc-manager'), 'teamRoster', 'other')));
+  await admin(db => updateDoc(doc(db, 'users', 'lc-manager'), { role: 'player', linkedTeamId: null }));
+  await assertFails(getDoc(doc(dbFor('lc-manager'), 'teamRoster', 'other')));
+
+  // A captain whose player is archived or moved loses the old team's roster.
+  await admin(db => updateDoc(doc(db, 'players', 'lc-p'), { archived: true }));
+  await assertFails(roster('lc-captain'));
+  await admin(db => updateDoc(doc(db, 'players', 'lc-p'), { archived: false, teamId: 'b' }));
+  await assertFails(roster('lc-captain'));
+  await assertSucceeds(getDoc(doc(dbFor('lc-captain'), 'teamRoster', 'other')));
+  await admin(db => updateDoc(doc(db, 'users', 'lc-captain'), { role: 'player' }));
+  await assertFails(getDoc(doc(dbFor('lc-captain'), 'teamRoster', 'other')));
+
+  // A parent whose child link is removed loses the child's private record.
+  await admin(db => updateDoc(doc(db, 'users', 'lc-parent'), { linkedPlayerIds: [] }));
+  await assertFails(getDoc(doc(dbFor('lc-parent'), 'players', 'lc-p')));
+
+  // A demoted organizer loses staff profiles and schedule writes.
+  await admin(db => updateDoc(doc(db, 'users', 'lc-organizer'), { role: 'player' }));
+  await assertFails(getDoc(doc(dbFor('lc-organizer'), 'users', 'scorer')));
+  await assertFails(setDoc(doc(dbFor('lc-organizer'), 'ruleProfiles', 'lc-demoted'), nextRulesProfile(null, leagueRuleValues, 0)));
+});
