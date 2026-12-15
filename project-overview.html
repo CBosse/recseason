@@ -36,10 +36,10 @@
 </head>
 <body>
 <header><div>
-  <div class="eyebrow">Project review &middot; September 27, 2026</div>
+  <div class="eyebrow">Project review &middot; December 15, 2026</div>
   <h1>RecSeason</h1>
   <p>A recreational league operations app: organize teams and fields, publish a season schedule, collect availability, check players in, record scores, and maintain standings.</p>
-  <div class="status"><strong>MVP in progress. Not yet approved for a live season.</strong><br>Core workflows are implemented and emulator-tested. Signed-in production acceptance, several data-integrity checks, and operational recovery remain open.</div>
+  <div class="status"><strong>MVP code ready for full review. Not yet approved for a live season.</strong><br>Core workflows are implemented and emulator-tested. What remains is owner and operator work: switching on the league service, deploying the candidate rules, turning on scheduled backups, choosing how notices are sent, and a signed-in production pilot.</div>
   <nav aria-label="Overview sections"><a href="#features">Current features</a><a href="#gaps">Open issues</a><a href="#plan">MVP completion plan</a><a href="#acceptance">Launch checklist</a><a href="https://cbosse.github.io/recseason/">Open app</a></nav>
 </div></header>
 <main>
@@ -64,7 +64,7 @@
   </section>
   <section id="evidence">
     <h2>Verification, Not Just Feature Claims</h2>
-    <div class="evidence"><div><strong>147</strong>Unit tests passing</div><div><strong>35</strong>Security tests passing</div><div><strong>Passed</strong>Authenticated emulator workflows</div><div><strong>Passed</strong>Encrypted local recovery rehearsal</div></div>
+    <div class="evidence"><div><strong>294</strong>Unit tests passing</div><div><strong>43</strong>Security tests passing</div><div><strong>Passed</strong>Authenticated emulator workflows</div><div><strong>Passed</strong>Encrypted local recovery rehearsal</div></div>
     <p>Tests cover role access, RSVP ownership, invitation acceptance, live scoring, captain attendance, and concurrent schedule publication. Selected dialogs have browser checks, including mobile reminder layout. Anonymous production reads allow public league data and deny private records.</p>
     <p class="muted">These results do not prove every production role journey or every browser layout. Recovery was verified locally, not by overwriting production. Test counts are a dated snapshot, not a permanent release guarantee.</p>
   </section>
@@ -72,10 +72,10 @@
     <h2>Open Issues and Limits</h2>
     <ul>
       <li><strong>Production acceptance:</strong> a real administrator still needs to complete a small season with invited participant accounts, including refresh, logout, mobile use, and denied-access checks.</li>
-      <li><strong>Remaining data-integrity risks:</strong> application team removal is coordinated with concurrent roster creation and schedule publication, but privileged direct writes still need stronger schema/reference validation. Archive confirmations reject changed team/status. Stale permissions, role changes, and invitation link validity need broader lifecycle tests.</li>
-      <li><strong>Communication:</strong> drafts, shareable invitations, and persistent game-reminder opt-outs exist. Automatic delivery, other notice preferences, delivery logs, and cancellation/change alerts are unfinished. A sending service is needed.</li>
-      <li><strong>Recovery:</strong> encrypted local exports cover app collections only, up to 500 documents. Restore authenticates encrypted input before database access. Auth accounts, storage, indexes, rules, unknown collections, scheduled off-device backups, and an approved production restore procedure are not covered by that export.</li>
-      <li><strong>Capacity and usability:</strong> a 12-team, 66-game, one-field publication and failed-batch rollback are emulator-tested. Schedule writes cap at 499 records plus a revision, but larger rule-access workloads remain unverified; check-in caps at ten changed players per save. Offline/reconnect behavior, loading errors, accessibility, and full mobile journeys need acceptance coverage.</li>
+      <li><strong>Remaining data-integrity risks:</strong> candidate rules deny direct field edits and removals, team removal and access changes; those go through validated league service transactions. Access ends on the next request after a role, link or player change (rules-tested). Database rules cannot query other games, so double bookings are blocked by the service for new single games and by the browser for edits; the production audit counts any that exist, and flags older profiles whose links do not fit their role. The candidate rules and the service switch-on still need deploying.</li>
+      <li><strong>Communication:</strong> drafts, shareable invitations and game-reminder opt-outs exist. Reminder, cancellation and reschedule queues, a retrying send worker and a Resend adapter are built and emulator-tested with a synthetic sender, but no sender account, credentials or schedule are configured, so the app sends no mail. The owner needs to decide how pilot notices go out.</li>
+      <li><strong>Recovery:</strong> encrypted manual exports cover all app collections (up to 100,000 documents) and restore into an isolated emulator. A written plan (<code>docs/backup-and-restore-plan.md</code>) covers daily Google Cloud scheduled backups kept 14 weeks, delete protection, optional point-in-time recovery, encrypted Auth exports, restore into a new database and a monthly drill. None of those operator steps has been run on production yet.</li>
+      <li><strong>Capacity and usability:</strong> a 12-team, 66-game, one-field publication and failed-batch rollback are emulator-tested. Schedule writes cap at 499 records plus a revision, but larger rule-access workloads remain unverified; check-in caps at ten changed players per save. The app now explains offline, reconnect and database errors in plain language, warns people to keep the page open while an RSVP saves, and shows a visible keyboard focus ring on every control. Full mobile journeys and a screen-reader pass still need acceptance coverage.</li>
       <li><strong>Scoring depth:</strong> replayable play-by-play, automatic runner advancement, and derived player statistics remain unfinished. Legacy totals remain visibly unallocated until a scorer assigns them to known innings; this audited allocation preserves the total.</li>
     </ul>
   </section>
