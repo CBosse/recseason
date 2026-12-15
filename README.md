@@ -155,7 +155,8 @@ Production role workflows still require validation before this app is ready for 
 live season. The deployment audit found one existing admin profile; older profiles
 without `linkedPlayerIds` are accepted as having no child links. The live anonymous
 read check allows teams and denies players/users. Point-in-time recovery and deletion
-protection are currently disabled; backups and recovery work remain outstanding.
+protection are currently disabled; see the [backup and restore plan](docs/backup-and-restore-plan.md)
+for scheduled backups, Auth exports and the restore drill.
 Use a separate Firebase project for development and replace the public
 client identifiers in `firebase-config.js` for that environment.
 
