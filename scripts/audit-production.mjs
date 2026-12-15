@@ -2,6 +2,7 @@ import { createRequire } from 'node:module';
 import { mkdir, writeFile, readFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { validateScheduleConfig } from '../scheduling.mjs';
+import { profileLinkProblem, bookingConflicts, countBy } from './integrity-checks.mjs';
 
 // Deliberately fixed to the app's named database. This script never writes remotely.
 const project = 'bosse-testing';
@@ -106,6 +107,10 @@ const invalidFields = fields.filter(({ keys, data: d }) =>
   !Array.isArray(d.availableDays) || !d.availableDays.length || d.availableDays.length > 7 ||
   new Set(d.availableDays).size !== d.availableDays.length || d.availableDays.some(day => !Number.isInteger(day) || day < 0 || day > 6) ||
   typeof d.hasLights !== 'boolean' || typeof d.zipCode !== 'string' || !(d.hasLights && d.zipCode === '' || /^[0-9]{5}$/.test(d.zipCode))).length;
+const linkProblems = users.map(({ data }) => profileLinkProblem(data, { teams: teamIds, players: new Map(players.map(p => [p.id, p.data])) }));
+const scheduleSettings = settings.find(({ id }) => id === 'schedule')?.data;
+const doubleBookings = scheduleSettings && Number.isInteger(scheduleSettings.gameDuration)
+  ? bookingConflicts(games.map(({ id, data }) => ({ id, ...data })), scheduleSettings).length : null;
 const hash = text => createHash('sha256').update(text.replaceAll('\r\n', '\n').trim()).digest('hex');
 const report = {
   auditedAt: new Date().toISOString(), project, database, ruleset: release.rulesetName,
@@ -114,6 +119,7 @@ const report = {
   deletionProtection: metadata.deleteProtectionState,
   counts: { users: users.length, players: players.length, teams: teams.length, fields: fields.length, games: games.length, rsvps: rsvps.length },
   profileSchemaDetails,
+  profileLinkProblems: countBy(linkProblems),
   issues: {
     profilesIncompatibleWithCandidateRules: invalidProfiles,
     teamsIncompatibleWithCandidateRules: invalidTeams,
@@ -124,6 +130,8 @@ const report = {
     profilesWithBrokenLinks: users.filter(({ data: d }) =>
       (d.linkedTeamId && !teamIds.has(d.linkedTeamId)) || (d.linkedPlayerId && !playerIds.has(d.linkedPlayerId)) ||
       (Array.isArray(d.linkedPlayerIds) && d.linkedPlayerIds.some(id => !playerIds.has(id)))).length,
+    profilesWithLinksThatDoNotFitRole: linkProblems.filter(Boolean).length,
+    gamesDoubleBooked: doubleBookings,
     playersWithoutTeam: players.filter(d => !teamIds.has(d.data.teamId)).length,
     gamesWithMissingTeamOrField: games.filter(({ data: d }) => !teamIds.has(d.homeTeamId) || !teamIds.has(d.awayTeamId) || !fieldIds.has(d.fieldId)).length,
     gamesWithInvalidStaffAssignments: games.filter(({ data: d }) =>
