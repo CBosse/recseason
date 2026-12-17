@@ -68,6 +68,19 @@ explicitly sets `RECSEASON_AUTOMATIC_SCORING=v1`; local emulators enable it.
 Candidate Firestore rules deny direct manual score writes to automatic games,
 including organizers. They are emulator-tested, not deployed to production.
 The service and these rules must be released together before enabling production UI.
+
+### Turning it on in the live app
+
+The live app hides play scoring until `PLAY_SCORING_LIVE` in `automatic-scoring-client.mjs`
+is set to `true`. Do that only after all three are done, in this order:
+
+1. Deploy a league service image that includes `/api/games/plays`, with
+   `RECSEASON_AUTOMATIC_SCORING=v1` set on Cloud Run.
+2. Deploy the candidate Firestore rules.
+3. Confirm a POST with no token to `/api/games/plays` answers 401, not 404 or 503.
+
+Then flip the switch, merge, and let the Pages deploy publish it. Setting it back to
+`false` hides play scoring again without touching any game data.
 No production games were converted or written during development.
 
 `scoring-playback.mjs` now connects action replay to the history viewer. Automatic

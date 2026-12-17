@@ -1,8 +1,13 @@
 import { automaticScoreEntry, automaticCorrectionEntry } from './automatic-scoring.mjs';
 
-const productionEndpoint = null;
 const path = '/api/games/plays';
-export const automaticScoringEndpoint = localMode => localMode ? `http://127.0.0.1:8082${path}` : productionEndpoint;
+// Play-by-play stays off in the live app until the league service runs with
+// RECSEASON_AUTOMATIC_SCORING=v1 and the candidate rules are deployed together
+// (see docs/automatic-scoring.md). Turning it on is this one line.
+export const PLAY_SCORING_LIVE = false;
+const productionEndpoint = `https://recseason-api-327987648702.us-central1.run.app${path}`;
+export const automaticScoringEndpoint = (localMode, live = PLAY_SCORING_LIVE) =>
+  localMode ? `http://127.0.0.1:8082${path}` : live ? productionEndpoint : null;
 const failure = (message, code, needsRefresh = false, retryAfterMs = 0) =>
   Object.assign(new Error(message), { code, needsRefresh, retryAfterMs });
 const uncertain = () => failure('The play could not be confirmed. Refresh the game and history before submitting again.', 'unconfirmed', true);
