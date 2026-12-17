@@ -2,28 +2,19 @@
 // emulators. Run through `npm run test:phone` (needs Chrome and the playwright package).
 // Local data only: the seed script refuses anything but the emulator endpoints.
 import assert from 'node:assert/strict';
-import { createServer } from 'node:http';
-import { readFile } from 'node:fs/promises';
 import { execFileSync } from 'node:child_process';
-import { extname, join, normalize } from 'node:path';
+import { join } from 'node:path';
+import { serveStatic } from './static-server.mjs';
 import { chromium } from 'playwright';
 
 const root = join(process.cwd(), 'dist');
 const password = 'LocalDemo123!';
 const phone = { viewport: { width: 390, height: 844 }, deviceScaleFactor: 3, isMobile: true, hasTouch: true,
   userAgent: 'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/147.0 Mobile Safari/537.36' };
-const types = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.json': 'application/json' };
 
 execFileSync(process.execPath, ['scripts/seed-local.mjs'], { stdio: 'inherit' });
 
-const server = createServer(async (req, res) => {
-  const path = normalize(decodeURIComponent(new URL(req.url, 'http://x').pathname)).replace(/^(\.\.[/\\])+/, '');
-  const file = join(root, path.endsWith('/') ? `${path}index.html` : path);
-  if (!file.startsWith(root)) { res.writeHead(403).end(); return; }
-  try { res.writeHead(200, { 'Content-Type': types[extname(file)] ?? 'application/octet-stream' }).end(await readFile(file)); }
-  catch { res.writeHead(404).end(); }
-});
-await new Promise(resolve => server.listen(8080, '127.0.0.1', resolve));
+const server = await serveStatic(root, 8080);
 
 const browser = await chromium.launch({ channel: process.env.RECSEASON_BROWSER_CHANNEL || 'chrome' });
 const failures = [];
