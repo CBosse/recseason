@@ -23,6 +23,15 @@ service cloud.firestore {
         (d.linkedTeamId == null || d.linkedTeamId is string) &&
         (d.linkedPlayerId == null || d.linkedPlayerId is string) && d.get('linkedPlayerIds', []) is list && d.get('linkedPlayerIds', []).size() <= 30;
     }
+    function validProblemReport(id, d) {
+      let parts = id.split('_');
+      let fields = ['uid', 'role', 'where', 'code', 'message', 'path', 'release', 'createdAt'];
+      return parts.size() == 3 && parts[0] == request.auth.uid && parts[1] == string(int(request.time.toMillis() / 86400000)) &&
+        parts[2].matches('[0-9]') && d.keys().hasOnly(fields) && d.keys().hasAll(fields) &&
+        d.uid == request.auth.uid && d.role == profile().role && d.where in ['database', 'script', 'promise'] &&
+        d.code is string && d.code.size() <= 60 && d.message is string && d.message.size() > 0 && d.message.size() <= 200 &&
+        d.path is string && d.path.size() <= 100 && d.release is string && d.release.size() <= 20 && d.createdAt == request.time;
+    }
     function invitationRecipient(invite) {
       return signedIn() && request.auth.token.email_verified == true && request.auth.token.email.lower() == invite.email;
     }
@@ -397,6 +406,12 @@ service cloud.firestore {
     match /umpires/{uid} {
       allow read: if organizer() || (signedIn() && request.auth.uid == uid);
       allow write: if organizer();
+    }
+    // Problem reports from signed-in sessions. Create-only: one id per slot per UTC day
+    // ({uid}_{day}_{0-9}) caps each account at ten a day. Only site admins read or clear them.
+    match /clientErrors/{id} {
+      allow create: if signedIn() && validProblemReport(id, request.resource.data);
+      allow read, delete: if admin();
     }
     match /{document=**} { allow read, write: if false; }
   }

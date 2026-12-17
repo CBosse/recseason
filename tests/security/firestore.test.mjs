@@ -940,3 +940,32 @@ test('admins can invite a scorekeeper for one existing team', async () => {
   await assertFails(setDoc(doc(dbFor('admin'), 'invitations', 'missing-team-scorer'), { ...invite, linkedTeamId: 'missing' }));
   await assertFails(setDoc(doc(dbFor('admin'), 'invitations', 'scorer-with-player'), { ...invite, linkedPlayerId: 'p' }));
 });
+
+test('signed-in people can file a capped, scrubbed problem report that only site admins read or clear', async () => {
+  const { reportId } = await import('../../error-reports.mjs');
+  const entry = uid => ({ uid, role: 'teamManager', where: 'database', code: 'permission-denied', message: 'Denied', path: '/recseason/', release: 'dev', createdAt: serverTimestamp() });
+  const id = (uid, slot, offset = 0) => reportId(uid, Date.now() + offset, slot);
+  const managerDb = dbFor('manager');
+  await assertSucceeds(setDoc(doc(managerDb, 'clientErrors', id('manager', 0)), entry('manager')));
+  // A used slot cannot be overwritten, and the next slot is open.
+  await assertFails(setDoc(doc(managerDb, 'clientErrors', id('manager', 0)), entry('manager')));
+  await assertSucceeds(setDoc(doc(managerDb, 'clientErrors', id('manager', 1)), entry('manager')));
+  // Wrong owner, wrong day, wrong slot, claimed role, extra or oversized fields, client time.
+  await assertFails(setDoc(doc(managerDb, 'clientErrors', id('player', 2)), entry('manager')));
+  await assertFails(setDoc(doc(managerDb, 'clientErrors', id('manager', 2)), entry('player')));
+  await assertFails(setDoc(doc(managerDb, 'clientErrors', id('manager', 2, -2 * 86400000)), entry('manager')));
+  await assertFails(setDoc(doc(managerDb, 'clientErrors', `${id('manager', 2).slice(0, -1)}10`), entry('manager')));
+  await assertFails(setDoc(doc(managerDb, 'clientErrors', id('manager', 2)), { ...entry('manager'), role: 'siteAdmin' }));
+  await assertFails(setDoc(doc(managerDb, 'clientErrors', id('manager', 2)), { ...entry('manager'), email: 'x@example.test' }));
+  await assertFails(setDoc(doc(managerDb, 'clientErrors', id('manager', 2)), { ...entry('manager'), message: 'x'.repeat(201) }));
+  await assertFails(setDoc(doc(managerDb, 'clientErrors', id('manager', 2)), { ...entry('manager'), where: 'anywhere' }));
+  await assertFails(setDoc(doc(managerDb, 'clientErrors', id('manager', 2)), { ...entry('manager'), createdAt: Timestamp.fromMillis(Date.now()) }));
+  await assertFails(setDoc(doc(env.unauthenticatedContext().firestore(), 'clientErrors', id('manager', 2)), entry('manager')));
+  // Reporters cannot read or edit reports; organizers cannot either. Site admins read and clear.
+  await assertFails(getDoc(doc(managerDb, 'clientErrors', id('manager', 0))));
+  await assertFails(updateDoc(doc(managerDb, 'clientErrors', id('manager', 0)), { message: 'changed' }));
+  await assertFails(getDocs(collection(dbFor('organizer'), 'clientErrors')));
+  await assertSucceeds(getDocs(collection(dbFor('admin'), 'clientErrors')));
+  await assertFails(deleteDoc(doc(dbFor('organizer'), 'clientErrors', id('manager', 0))));
+  await assertSucceeds(deleteDoc(doc(dbFor('admin'), 'clientErrors', id('manager', 0))));
+});
