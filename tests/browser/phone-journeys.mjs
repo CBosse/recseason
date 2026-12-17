@@ -35,11 +35,16 @@ const overflowing = page => page.evaluate(() => {
 });
 
 async function openView(page, view) {
+  const t = [Date.now()];
   const hamburger = page.locator('#hamburger-btn');
   if (await hamburger.isVisible()) await hamburger.click();
+  t.push(Date.now());
   await page.locator(`.nav-item[data-view="${view}"]`).click();
+  t.push(Date.now());
   await page.locator(`#view-${view}.active`).waitFor();
+  t.push(Date.now());
   await page.waitForTimeout(300);
+  console.log(`  [timing] ${view} steps: menu ${t[1] - t[0]}ms, item ${t[2] - t[1]}ms, view ${t[3] - t[2]}ms`);
 }
 
 async function journey(role, steps) {
@@ -59,8 +64,11 @@ async function journey(role, steps) {
       items.filter(item => getComputedStyle(item).display !== 'none').map(item => item.dataset.view));
     assert.ok(views.length > 0, 'no menu items are visible');
     for (const view of views) {
+      let started = Date.now();
       await openView(page, view);
+      const opened = Date.now() - started; started = Date.now();
       const result = await overflowing(page);
+      console.log(`  [timing] ${role} ${view}: open ${opened}ms, layout check ${Date.now() - started}ms`);
       assert.ok(result.page <= result.width + 1 && result.found.length === 0,
         `${view} is wider than the phone screen (${result.page}px of ${result.width}px): ${result.found.join(', ')}`);
       const error = page.locator('#db-banner.db-banner--error:visible');
