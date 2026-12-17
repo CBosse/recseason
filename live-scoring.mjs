@@ -1,4 +1,5 @@
 import { parseScore } from './results.mjs';
+import { scorekeeperCovers } from './scorekeeper-access.mjs';
 import { baseOccupancy } from './base-occupancy.mjs';
 import { scoreHistoryEntry } from './score-history.mjs';
 import { scoreCounterLimits } from './league-rules.mjs';
@@ -10,11 +11,7 @@ export function liveScoreEntry(gameId, game, values, user, expectedRevision) {
 
 // A scorekeeper scores a game when it is assigned to them, or when their account is
 // linked to one of the two teams playing (a team's own scorekeeper).
-export function scorekeeperCovers(user, game) {
-  return Boolean(user?.role === 'scorekeeper' && game && (game.scorekeeperId === user.uid ||
-    (typeof user.linkedTeamId === 'string' && user.linkedTeamId !== '' &&
-      [game.homeTeamId, game.awayTeamId].includes(user.linkedTeamId))));
-}
+export { scorekeeperCovers };
 
 export function canScore(user, game) {
   return Boolean(user?.uid && game && (['siteAdmin', 'commissioner', 'leagueManager'].includes(user.role) ||

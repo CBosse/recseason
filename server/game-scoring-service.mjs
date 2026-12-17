@@ -1,4 +1,4 @@
-import { scorekeeperCovers } from '../live-scoring.mjs';
+import { scorekeeperCovers } from '../scorekeeper-access.mjs';
 import { FieldValue } from '@google-cloud/firestore';
 import { automaticScoreEntry, automaticCorrectionEntry, sameScoringData } from '../automatic-scoring.mjs';
 import { scoreState } from '../score-state.mjs';
