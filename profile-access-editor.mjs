@@ -7,6 +7,9 @@ export function accessSelection({ role, teamId, playerId, childIds }, teams, pla
   if (role === 'teamManager') {
     if (!teams.some(t => t.id === teamId)) throw new Error('Select an available team.');
     value.linkedTeamId = teamId;
+  } else if (role === 'scorekeeper' && teamId) {
+    if (!teams.some(t => t.id === teamId)) throw new Error('Select an available team.');
+    value.linkedTeamId = teamId;
   } else if (role === 'parent') {
     if (!Array.isArray(childIds) || childIds.some(id => !active(id))) throw new Error('Remove unavailable children before saving.');
     value.linkedPlayerIds = childIds;
@@ -58,7 +61,7 @@ export function openProfileAccessEditor({ target, teams, players, roleLabels, sa
     const term = search.value.trim().toLocaleLowerCase();
     childInputs.forEach(input => { input.parentElement.hidden = !input.parentElement.textContent.toLocaleLowerCase().includes(term); });
   });
-  const display = () => { team.label.hidden = role.select.value !== 'teamManager'; player.label.hidden = !['player', 'captain'].includes(role.select.value); children.hidden = role.select.value !== 'parent'; };
+  const display = () => { team.label.hidden = !['teamManager', 'scorekeeper'].includes(role.select.value); player.label.hidden = !['player', 'captain'].includes(role.select.value); children.hidden = role.select.value !== 'parent'; };
   role.select.addEventListener('change', display); display();
   const error = document.createElement('p'); error.setAttribute('role', 'alert');
   const actions = document.createElement('div'); actions.className = 'game-editor-actions';

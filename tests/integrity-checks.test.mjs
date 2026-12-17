@@ -20,6 +20,9 @@ test('accepts well-formed profiles for every role', () => {
 test('flags links that do not fit the role', () => {
   assert.equal(check({ role: 'commissioner', linkedTeamId: 't1' }), 'unexpected-links');
   assert.equal(check({ role: 'scorekeeper', linkedPlayerIds: ['p1'] }), 'unexpected-links');
+  assert.equal(check({ role: 'scorekeeper', linkedTeamId: 't1', linkedPlayerId: 'p1' }), 'unexpected-links');
+  assert.equal(check({ role: 'scorekeeper', linkedTeamId: 't1' }), null, 'a team scorekeeper links one team');
+  assert.equal(check({ role: 'scorekeeper', linkedTeamId: 'gone' }), 'missing-team');
   assert.equal(check({ role: 'teamManager' }), 'wrong-link-shape');
   assert.equal(check({ role: 'teamManager', linkedTeamId: 't1', linkedPlayerId: 'p1' }), 'wrong-link-shape');
   assert.equal(check({ role: 'captain', linkedPlayerId: 'p1' }), 'wrong-link-shape');

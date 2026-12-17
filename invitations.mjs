@@ -9,6 +9,11 @@ export function invitationDetails(values, { teams, players }) {
     linkedTeamId = values.linkedTeamId;
     if (!teams.some(t => t.id === linkedTeamId)) throw new Error('Choose a team.');
   }
+  // A scorekeeper can be a team's own scorekeeper, or left unlinked for assigned games only.
+  if (values.role === 'scorekeeper' && values.linkedTeamId) {
+    linkedTeamId = values.linkedTeamId;
+    if (!teams.some(t => t.id === linkedTeamId)) throw new Error('Choose a team.');
+  }
   if (['player', 'captain'].includes(values.role)) {
     linkedPlayerId = values.linkedPlayerId;
     const player = players.find(p => p.id === linkedPlayerId && !p.archived);

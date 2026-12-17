@@ -21,3 +21,12 @@ test('roster invitations reject players whose team no longer exists', () => {
     assert.throws(() => invitationDetails({ email: 'recipient@example.test', role, linkedPlayerId: 'p', linkedPlayerIds: ['p'] }, { ...context, teams: [] }));
   }
 });
+
+test('scorekeeper invitations can name one team, or none for assigned games only', () => {
+  const base = { email: 'scorer@example.test', role: 'scorekeeper' };
+  assert.equal(invitationDetails(base, context).linkedTeamId, null);
+  assert.equal(invitationDetails({ ...base, linkedTeamId: '' }, context).linkedTeamId, null);
+  assert.deepEqual(invitationDetails({ ...base, linkedTeamId: 'a', linkedPlayerId: 'p' }, context),
+    { email: 'scorer@example.test', role: 'scorekeeper', linkedTeamId: 'a', linkedPlayerId: null, linkedPlayerIds: [] });
+  assert.throws(() => invitationDetails({ ...base, linkedTeamId: 'missing' }, context));
+});

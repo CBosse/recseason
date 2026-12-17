@@ -5,6 +5,11 @@ service cloud.firestore {
     function profile() { return get(/databases/$(database)/documents/users/$(request.auth.uid)).data; }
     function admin() { return signedIn() && profile().role == 'siteAdmin'; }
     function organizer() { return signedIn() && profile().role in ['siteAdmin', 'commissioner', 'leagueManager']; }
+    // A scorekeeper scores a game assigned to them, or any game of the team their account is linked to.
+    function scoresGame(game) {
+      return signedIn() && profile().role == 'scorekeeper' && (game.get('scorekeeperId', null) == request.auth.uid ||
+        (profile().get('linkedTeamId', null) is string && profile().get('linkedTeamId', null) in [game.homeTeamId, game.awayTeamId]));
+    }
     function manages(teamId) { return organizer() || (signedIn() && profile().role == 'teamManager' && profile().linkedTeamId == teamId); }
     function ownsPlayer(playerId) {
       return signedIn() && ((profile().role in ['player', 'captain'] && profile().linkedPlayerId == playerId) ||
@@ -36,7 +41,9 @@ service cloud.firestore {
         (invite.role in ['player', 'captain'] && invite.linkedPlayerId is string && invite.linkedTeamId is string && invite.linkedPlayerIds == [] && validInvitationPlayer(invite)) ||
         (invite.role == 'parent' && invite.linkedTeamId == null && invite.linkedPlayerId == null && invite.linkedPlayerIds is list &&
           invite.linkedPlayerIds.size() > 0 && invite.linkedPlayerIds.size() <= 30 && invite.linkedPlayerIds.toSet().size() == invite.linkedPlayerIds.size()) ||
-        (invite.role in ['commissioner', 'leagueManager', 'umpire', 'scorekeeper'] && invite.linkedTeamId == null && invite.linkedPlayerId == null && invite.linkedPlayerIds == []);
+        (invite.role in ['commissioner', 'leagueManager', 'umpire', 'scorekeeper'] && invite.linkedTeamId == null && invite.linkedPlayerId == null && invite.linkedPlayerIds == []) ||
+        (invite.role == 'scorekeeper' && invite.linkedTeamId is string && invite.linkedPlayerId == null && invite.linkedPlayerIds == [] &&
+          existsAfter(/databases/$(database)/documents/teams/$(invite.linkedTeamId)));
     }
     function acceptsInvitation(uid) {
       let id = request.resource.data.acceptedInvitationId;
@@ -252,10 +259,9 @@ service cloud.firestore {
         (request.resource.data.status != resource.data.status && request.resource.data.status in ['live', 'completed']);
     }
     match /scoreEvents/{id} {
-      allow read: if organizer() || (signedIn() && profile().role == 'scorekeeper' &&
-        get(/databases/$(database)/documents/games/$(resource.data.gameId)).data.scorekeeperId == request.auth.uid);
+      allow read: if organizer() || scoresGame(get(/databases/$(database)/documents/games/$(resource.data.gameId)).data);
       allow create: if signedIn() && id == request.resource.data.gameId + '_' + string(request.resource.data.revision) &&
-        (organizer() || (profile().role == 'scorekeeper' && get(/databases/$(database)/documents/games/$(request.resource.data.gameId)).data.scorekeeperId == request.auth.uid)) &&
+        (organizer() || scoresGame(get(/databases/$(database)/documents/games/$(request.resource.data.gameId)).data)) &&
         validScoreEvent(request.resource.data, get(/databases/$(database)/documents/games/$(request.resource.data.gameId)).data,
           getAfter(/databases/$(database)/documents/games/$(request.resource.data.gameId)).data);
       allow update, delete: if false;
@@ -264,7 +270,7 @@ service cloud.firestore {
       allow read: if true;
       allow create: if organizer() && scheduleAdvanced() && validNewGame(request.resource.data);
       allow delete: if organizer() && scheduleAdvanced() && !hasRecordedScore(resource.data);
-      allow update: if organizerGameUpdate(id) || (signedIn() && profile().role == 'scorekeeper' && resource.data.scorekeeperId == request.auth.uid && hasScoreEvent(id) &&
+      allow update: if organizerGameUpdate(id) || (scoresGame(resource.data) && hasScoreEvent(id) &&
         resource.data.status in ['scheduled', 'live'] && request.resource.data.status in ['live', 'completed'] &&
         request.resource.data.diff(resource.data).affectedKeys().hasOnly(['homeScore', 'awayScore', 'status', 'inning', 'half', 'balls', 'strikes', 'outs', 'bases', 'lineScore', 'scoreCarry', 'lineScoreInning', 'scoreRevision', 'scoredBy']));
     }

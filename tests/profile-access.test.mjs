@@ -6,8 +6,12 @@ const empty = { role: 'player', linkedTeamId: null, linkedPlayerId: null, linked
 test('account roles require coherent links while new players may remain unlinked', () => {
   for (const role of ['siteAdmin', 'commissioner', 'leagueManager', 'umpire', 'scorekeeper', 'visitor', 'player']) {
     assert.deepEqual(validateProfileAccess({ ...empty, role }), { ...empty, role });
-    assert.throws(() => validateProfileAccess({ ...empty, role, linkedTeamId: 'team' }));
+    if (role !== 'scorekeeper') assert.throws(() => validateProfileAccess({ ...empty, role, linkedTeamId: 'team' }));
   }
+  // A team's own scorekeeper links one team and nothing else.
+  assert.equal(validateProfileAccess({ ...empty, role: 'scorekeeper', linkedTeamId: 'team' }).linkedTeamId, 'team');
+  assert.throws(() => validateProfileAccess({ ...empty, role: 'scorekeeper', linkedTeamId: 'team', linkedPlayerId: 'player' }));
+  assert.throws(() => validateProfileAccess({ ...empty, role: 'scorekeeper', linkedPlayerIds: ['player'] }));
   for (const role of ['player', 'captain']) assert.equal(validateProfileAccess({ ...empty, role, linkedTeamId: 'team', linkedPlayerId: 'player' }).role, role);
   assert.equal(validateProfileAccess({ ...empty, role: 'teamManager', linkedTeamId: 'team' }).role, 'teamManager');
   for (const role of ['captain', 'teamManager', 'parent']) assert.throws(() => validateProfileAccess({ ...empty, role }));
