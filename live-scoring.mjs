@@ -8,9 +8,17 @@ export function liveScoreEntry(gameId, game, values, user, expectedRevision) {
   return { patch, entry: scoreHistoryEntry(gameId, game, patch, user.uid, values.note || '') };
 }
 
+// A scorekeeper scores a game when it is assigned to them, or when their account is
+// linked to one of the two teams playing (a team's own scorekeeper).
+export function scorekeeperCovers(user, game) {
+  return Boolean(user?.role === 'scorekeeper' && game && (game.scorekeeperId === user.uid ||
+    (typeof user.linkedTeamId === 'string' && user.linkedTeamId !== '' &&
+      [game.homeTeamId, game.awayTeamId].includes(user.linkedTeamId))));
+}
+
 export function canScore(user, game) {
   return Boolean(user?.uid && game && (['siteAdmin', 'commissioner', 'leagueManager'].includes(user.role) ||
-    (user.role === 'scorekeeper' && game.scorekeeperId === user.uid)));
+    scorekeeperCovers(user, game)));
 }
 
 export function liveScoreUpdate(game, values, user, expectedRevision) {

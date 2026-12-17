@@ -34,7 +34,8 @@ export function openInvitationCreator({ teams, players, roleLabels, create }) {
     const input = document.createElement('input'); input.type = 'checkbox'; input.value = player.id; label.append(input, ` ${player.name}`); children.append(label); return input;
   });
   const sync = () => {
-    labels.linkedTeamId.hidden = controls.role.value !== 'teamManager';
+    labels.linkedTeamId.hidden = !['teamManager', 'scorekeeper'].includes(controls.role.value);
+    controls.linkedTeamId.options[0].text = controls.role.value === 'scorekeeper' ? 'No team (assigned games only)' : 'Select';
     labels.linkedPlayerId.hidden = !['player', 'captain'].includes(controls.role.value);
     children.hidden = controls.role.value !== 'parent';
   };

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { canScore, liveScoreUpdate } from '../live-scoring.mjs';
+import { canScore, liveScoreUpdate, scorekeeperCovers } from '../live-scoring.mjs';
 const user = { uid: 'scorer', role: 'scorekeeper' };
 const game = { status: 'scheduled', scorekeeperId: 'scorer' };
 const values = { homeScore: '3', awayScore: '0', inning: '2', half: 'bottom', balls: '0', strikes: '1', outs: '2', status: 'live' };
@@ -19,4 +19,17 @@ test('closed games, assignment changes and stale revisions reject writes', () =>
 });
 test('invalid counters, scores and states cannot be persisted', () => {
   for (const patch of [{ homeScore: '' }, { awayScore: '-1' }, { inning: 0 }, { inning: 1.5 }, { balls: 4 }, { strikes: 3 }, { outs: 3 }, { half: 'middle' }, { status: 'scheduled' }, { balls: '' }]) assert.throws(() => liveScoreUpdate(game, { ...values, ...patch }, user, 0));
+});
+test('a team scorekeeper scores both halves of their own team\'s games and no others', () => {
+  const teamScorer = { uid: 'team-scorer', role: 'scorekeeper', linkedTeamId: 'home' };
+  const teamGame = { status: 'live', homeTeamId: 'home', awayTeamId: 'away', scorekeeperId: null, scoreRevision: 0 };
+  assert.equal(canScore(teamScorer, teamGame), true);
+  assert.equal(canScore(teamScorer, { ...teamGame, homeTeamId: 'other', awayTeamId: 'home' }), true);
+  assert.equal(canScore(teamScorer, { ...teamGame, homeTeamId: 'other', awayTeamId: 'third' }), false);
+  assert.equal(canScore({ ...teamScorer, role: 'teamManager' }, teamGame), false, 'only the scorekeeper role scores');
+  assert.equal(canScore({ ...teamScorer, linkedTeamId: '' }, teamGame), false);
+  assert.equal(scorekeeperCovers({ ...teamScorer, linkedTeamId: null }, teamGame), false);
+  assert.equal(liveScoreUpdate(teamGame, values, teamScorer, 0).scoredBy, 'team-scorer');
+  const awayScorer = { uid: 'away-scorer', role: 'scorekeeper', linkedTeamId: 'away' };
+  assert.throws(() => liveScoreUpdate({ ...teamGame, scoreRevision: 1 }, values, awayScorer, 0), /another session/, 'the second team scorer cannot overwrite a newer score');
 });

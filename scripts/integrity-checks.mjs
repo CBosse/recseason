@@ -2,7 +2,7 @@ import { gamesConflict } from '../scheduling.mjs';
 
 // Read-only checks used by the production audit. Each returns plain problem codes so
 // the audit can count them without printing private profile or schedule details.
-const privileged = ['siteAdmin', 'commissioner', 'leagueManager', 'umpire', 'scorekeeper', 'visitor'];
+const privileged = ['siteAdmin', 'commissioner', 'leagueManager', 'umpire', 'visitor'];
 const id = value => typeof value === 'string' && value.length > 0;
 
 export function profileLinkProblem(profile, { teams, players }) {
@@ -10,6 +10,11 @@ export function profileLinkProblem(profile, { teams, players }) {
   const children = profile.linkedPlayerIds ?? [];
   if (!Array.isArray(children)) return 'child-links-not-list';
   if (privileged.includes(profile.role)) return team !== null || player !== null || children.length ? 'unexpected-links' : null;
+  if (profile.role === 'scorekeeper') {
+    // A team's own scorekeeper links one team; an unlinked scorekeeper scores assigned games only.
+    if (player !== null || children.length) return 'unexpected-links';
+    return team === null || teams.has(team) ? null : 'missing-team';
+  }
   if (profile.role === 'teamManager') {
     if (!id(team) || player !== null || children.length) return 'wrong-link-shape';
     return teams.has(team) ? null : 'missing-team';

@@ -894,3 +894,49 @@ test('access ends on the next request after a role, link or player record change
   await assertFails(getDoc(doc(dbFor('lc-organizer'), 'users', 'scorer')));
   await assertFails(setDoc(doc(dbFor('lc-organizer'), 'ruleProfiles', 'lc-demoted'), nextRulesProfile(null, leagueRuleValues, 0)));
 });
+
+test('each team\'s own scorekeeper scores that team\'s games, and only with the current revision', async () => {
+  const teamGame = { ...game, scorekeeperId: null, date: '2026-10-02' };
+  await env.withSecurityRulesDisabled(async context => {
+    const db = context.firestore();
+    await setDoc(doc(db, 'teams', 'c'), { name: 'Third' });
+    await setDoc(doc(db, 'games', 'team-g'), teamGame);
+    await setDoc(doc(db, 'games', 'other-g'), { ...teamGame, homeTeamId: 'c', awayTeamId: 'b', homeName: 'Third' });
+    for (const [uid, team] of [['home-scorer', 'a'], ['away-scorer', 'b'], ['third-scorer', 'c']]) {
+      await setDoc(doc(db, 'users', uid), profile(uid, 'scorekeeper', { linkedTeamId: team }));
+    }
+    await setDoc(doc(db, 'users', 'home-manager'), profile('home-manager', 'teamManager', { linkedTeamId: 'a' }));
+  });
+  const save = async (uid, id, next, staleCopy = null) => {
+    const db = dbFor(uid);
+    const before = staleCopy ?? (await getDoc(doc(db, 'games', id))).data();
+    const batch = writeBatch(db);
+    batch.update(doc(db, 'games', id), next);
+    batch.set(doc(db, 'scoreEvents', `${id}_${next.scoreRevision}`), { ...scoreHistoryEntry(id, before, next, uid, ''), recordedAt: serverTimestamp() });
+    return batch.commit();
+  };
+  const values = { homeScore: '1', awayScore: '0', status: 'live', inning: 1, half: 'bottom', balls: 0, strikes: 0, outs: 0 };
+  const first = uid => liveScoreUpdate(teamGame, values, { uid, role: 'scorekeeper', linkedTeamId: 'a' }, 0);
+  await assertFails(save('third-scorer', 'team-g', { ...first('home-scorer'), scoredBy: 'third-scorer' }));
+  await assertFails(save('home-manager', 'team-g', { ...first('home-scorer'), scoredBy: 'home-manager' }));
+  await assertSucceeds(save('home-scorer', 'team-g', first('home-scorer')));
+  await assertSucceeds(getDoc(doc(dbFor('home-scorer'), 'scoreEvents', 'team-g_1')));
+  await assertFails(getDoc(doc(dbFor('third-scorer'), 'scoreEvents', 'team-g_1')));
+  // The away team's scorekeeper works from the newest score; a stale copy is refused.
+  const afterHome = (await getDoc(doc(dbFor('away-scorer'), 'games', 'team-g'))).data();
+  const awayValues = { ...values, homeScore: '1', awayScore: '2', inning: 2, half: 'top' };
+  await assertFails(save('away-scorer', 'team-g', liveScoreUpdate(teamGame, awayValues, { uid: 'away-scorer', role: 'scorekeeper', linkedTeamId: 'b' }, 0), teamGame));
+  await assertSucceeds(save('away-scorer', 'team-g', liveScoreUpdate(afterHome, awayValues, { uid: 'away-scorer', role: 'scorekeeper', linkedTeamId: 'b' }, 1)));
+  // A team scorekeeper cannot score a game their team is not playing, or relink themselves.
+  const otherGame = { ...teamGame, homeTeamId: 'c', awayTeamId: 'b' };
+  await assertFails(save('home-scorer', 'other-g', liveScoreUpdate(otherGame, values, { uid: 'home-scorer', role: 'scorekeeper', linkedTeamId: 'c' }, 0)));
+  await assertFails(updateDoc(doc(dbFor('home-scorer'), 'users', 'home-scorer'), { linkedTeamId: 'c' }));
+});
+
+test('admins can invite a scorekeeper for one existing team', async () => {
+  const invite = { email: 'team-scorer@example.test', role: 'scorekeeper', linkedTeamId: 'a', linkedPlayerId: null, linkedPlayerIds: [], status: 'pending', createdBy: 'admin', createdAt: serverTimestamp(), expiresAt: Timestamp.fromMillis(Date.now() + 3600000) };
+  await assertSucceeds(setDoc(doc(dbFor('admin'), 'invitations', 'team-scorer'), invite));
+  await assertSucceeds(setDoc(doc(dbFor('admin'), 'invitations', 'any-game-scorer'), { ...invite, linkedTeamId: null }));
+  await assertFails(setDoc(doc(dbFor('admin'), 'invitations', 'missing-team-scorer'), { ...invite, linkedTeamId: 'missing' }));
+  await assertFails(setDoc(doc(dbFor('admin'), 'invitations', 'scorer-with-player'), { ...invite, linkedPlayerId: 'p' }));
+});

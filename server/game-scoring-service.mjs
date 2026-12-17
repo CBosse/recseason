@@ -1,3 +1,4 @@
+import { scorekeeperCovers } from '../live-scoring.mjs';
 import { FieldValue } from '@google-cloud/firestore';
 import { automaticScoreEntry, automaticCorrectionEntry, sameScoringData } from '../automatic-scoring.mjs';
 import { scoreState } from '../score-state.mjs';
@@ -17,7 +18,7 @@ export async function recordAutomaticPlay({ db, verifiedUid, gameId, expectedRev
     const correction = action?.type === 'correction';
     const organizer = ['siteAdmin', 'commissioner', 'leagueManager'].includes(role);
     if ((correction && !organizer) || (!organizer &&
-        !(role === 'scorekeeper' && game?.scorekeeperId === verifiedUid))) throw fail('permission-denied');
+        !scorekeeperCovers({ uid: verifiedUid, role, linkedTeamId: user.data()?.linkedTeamId ?? null }, game))) throw fail('permission-denied');
     if (!game || !(correction ? ['live', 'completed'] : ['scheduled', 'live']).includes(game.status)) throw fail('game-unavailable');
     if ((game.scoreRevision ?? 0) !== expectedRevision) throw fail('stale-revision');
     if (!validId(game.homeTeamId) || !validId(game.awayTeamId) || game.homeTeamId === game.awayTeamId || !validId(game.fieldId)) throw fail('game-incompatible');

@@ -20,7 +20,8 @@ export function validateProfileAccess(value) {
   const valid = value.role === 'parent' ? !team && !player && children > 0 :
     value.role === 'teamManager' ? team && !player && !children :
     value.role === 'captain' ? team && player && !children :
-    value.role === 'player' ? team === player && !children : !team && !player && !children;
+    value.role === 'player' ? team === player && !children :
+    value.role === 'scorekeeper' ? !player && !children : !team && !player && !children;
   if (!valid) throw new Error('The selected role and account links do not match.');
   return profileAccess(value);
 }

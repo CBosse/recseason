@@ -87,3 +87,9 @@ test('reminder opt-outs suppress shared addresses and staff without suppressing 
   assert.deepEqual(draft.recipients, ['other@example.test']);
   assert.equal(draft.playersWithoutRecipient, 2);
 });
+
+test('a team scorekeeper is included in their team\'s game reminders only', () => {
+  const users = [{ id: 'home-scorer', role: 'scorekeeper', linkedTeamId: game.homeTeamId, email: 'home-scorer@example.test' },
+    { id: 'other-scorer', role: 'scorekeeper', linkedTeamId: 'elsewhere', email: 'other-scorer@example.test' }];
+  assert.deepEqual(gameReminder({ ...game, scorekeeperId: null }, players, users, 'https://example.test/').recipients, ['home-scorer@example.test']);
+});

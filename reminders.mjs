@@ -24,7 +24,7 @@ export function gameNotice(game, players, users, appUrl, kind, history = []) {
       ['player', 'captain'].includes(user.role) && ids.has(user.linkedPlayerId) ? [user.linkedPlayerId] : [];
     const staff = (user.role === 'teamManager' && teamIds.includes(user.linkedTeamId)) ||
       (user.role === 'umpire' && arrangements.some(state => user.id === state.umpireId)) ||
-      (user.role === 'scorekeeper' && arrangements.some(state => user.id === state.scorekeeperId));
+      (user.role === 'scorekeeper' && (arrangements.some(state => user.id === state.scorekeeperId) || (user.linkedTeamId && teamIds.includes(user.linkedTeamId))));
     const email = String(user.email || '').trim().toLowerCase();
     if ((!linked.length && !staff) || !emailPattern.test(email) || optedOut.has(email)) continue;
     linked.forEach(id => covered.add(id)); emails.add(email);
