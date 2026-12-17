@@ -64,7 +64,8 @@ async function journey(role, steps) {
       assert.ok(result.page <= result.width + 1 && result.found.length === 0,
         `${view} is wider than the phone screen (${result.page}px of ${result.width}px): ${result.found.join(', ')}`);
       const error = page.locator('#db-banner.db-banner--error:visible');
-      assert.equal(await error.count(), 0, `${view} shows an error banner: ${await error.first().textContent().catch(() => '')}`);
+      // Read the banner only when one shows; reading a missing element waits out the full timeout.
+      if (await error.count()) assert.fail(`${view} shows an error banner: ${await error.first().textContent()}`);
     }
     await steps?.(page, views);
     await openView(page, views[0]);
