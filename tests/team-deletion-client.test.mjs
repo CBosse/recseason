@@ -5,7 +5,7 @@ const base = () => ({ endpoint: teamDeletionEndpoint(true), teamId: 'empty', exp
   user: { getIdToken: async () => 'token' }, isCurrent: () => true });
 
 test('team client preserves confirmation revisions and sends no ambient credentials', async () => {
-  assert.equal(teamDeletionEndpoint(false), null);
+  assert.equal(teamDeletionEndpoint(false), 'https://recseason-api-327987648702.us-central1.run.app/api/teams/delete');
   assert.deepEqual(await requestTeamDeletion({ ...base(), fetcher: async (url, init) => {
     assert.equal(url, 'http://127.0.0.1:8082/api/teams/delete');
     assert.deepEqual(JSON.parse(init.body), { teamId: 'empty', expectedRosterRevision: 3, expectedScheduleRevision: 5 });

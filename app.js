@@ -1186,7 +1186,7 @@ async function editGame(game = {}) {
     umpires: state.umpires.map(u => ({ id: u.id, name: u.name || u.displayName || u.email || u.id })),
     save: async values => {
       if (!isCurrent()) throw new Error('Your session changed. Reopen this game.');
-      if (!game.id && localMode) {
+      if (!game.id && gameCreationEndpoint(localMode)) {
         if (creationNeedsRefresh) throw new Error('Close this form and check the schedule before adding another game.');
         const revision = await getDocFromServer(doc(db, 'config', 'scheduleRevision'));
         if (!isCurrent()) throw new Error('Your session changed. Reopen this game.');

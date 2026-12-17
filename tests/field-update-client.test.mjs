@@ -7,7 +7,7 @@ const options = () => ({ endpoint: fieldUpdateEndpoint(true), fieldId: 'main', e
 const response = (status = 200, value = { status: 'updated' }) => ({ status, json: async () => value });
 
 test('field update captures normalized values before token refresh without ambient identity', async () => {
-  assert.equal(fieldUpdateEndpoint(false), null);
+  assert.equal(fieldUpdateEndpoint(false), 'https://recseason-api-327987648702.us-central1.run.app/api/fields/update');
   const input = options();
   input.user.getIdToken = async () => { input.values.availableDays.push(2); return 'token'; };
   assert.deepEqual(await requestFieldUpdate({ ...input, fetcher: async (url, init) => {

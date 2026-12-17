@@ -6,7 +6,7 @@ const options = () => ({ endpoint: profileAccessEndpoint(true), targetUid: 'targ
   access: { ...empty, role: 'parent', linkedPlayerIds: ['p'] }, user: { uid: 'admin', getIdToken: async () => 'token' }, isCurrent: () => true });
 const response = (status = 200, value = { status: 'updated' }) => ({ status, json: async () => value });
 test('account client captures links before token refresh without sending acting identity or cookies', async () => {
-  assert.equal(profileAccessEndpoint(false), null);
+  assert.equal(profileAccessEndpoint(false), 'https://recseason-api-327987648702.us-central1.run.app/api/accounts/access');
   const input = options(); input.user.getIdToken = async () => { input.access.linkedPlayerIds.push('late'); return 'token'; };
   await requestProfileAccess({ ...input, fetcher: async (url, init) => {
     assert.equal(url, profileAccessEndpoint(true)); assert.equal(init.credentials, 'omit'); assert.equal(init.redirect, 'error');
