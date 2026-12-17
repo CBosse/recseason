@@ -76,3 +76,15 @@ test('known errors distinguish refresh-required results, disabled service and sa
       fetcher: async () => assert.fail('Must not send without a valid token') }), error => error.code === 'authentication-required');
   }
 });
+
+test('play scoring stays off in the live app until its switch is turned on, then uses the league service', async () => {
+  const { PLAY_SCORING_LIVE } = await import('../automatic-scoring-client.mjs');
+  assert.equal(PLAY_SCORING_LIVE, false);
+  assert.equal(automaticScoringEndpoint(false), null);
+  const live = automaticScoringEndpoint(false, true);
+  assert.equal(live, 'https://recseason-api-327987648702.us-central1.run.app/api/games/plays');
+  const result = await requestAutomaticPlay({ ...options(), endpoint: live, fetcher: async url => {
+    assert.equal(url, live); return success();
+  } });
+  assert.deepEqual(result, { status: 'live', revision: 1 });
+});

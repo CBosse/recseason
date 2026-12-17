@@ -1597,7 +1597,7 @@ function renderScorekeeperView() {
     };
     row.append(title, status);
     if (game.status !== 'completed' && !game.automaticScoring) row.append(button);
-    if (localMode && game.rulesSnapshot && (game.automaticScoring || (game.status === 'scheduled' && !hasRecordedScore(game)))) {
+    if (playScoringAvailable() && game.rulesSnapshot && (game.automaticScoring || (game.status === 'scheduled' && !hasRecordedScore(game)))) {
       const automatic = document.createElement('button'); automatic.className = 'btn btn-primary btn-sm'; automatic.textContent = game.automaticScoring ? 'Play scoring' : 'Start play scoring';
       automatic.onclick = () => editAutomaticScore(game);
       row.append(automatic);
@@ -1606,7 +1606,7 @@ function renderScorekeeperView() {
     inning.onclick = () => editInning(game);
     if (!game.automaticScoring && (game.status !== 'completed' || canEdit())) row.append(inning);
     row.append(history); container.append(row);
-    if (localMode && canEdit() && game.automaticScoring) {
+    if (playScoringAvailable() && canEdit() && game.automaticScoring) {
       const correction = document.createElement('button'); correction.className = 'btn btn-ghost btn-sm'; correction.textContent = 'Correct play';
       correction.onclick = () => editCorrection(game); row.append(correction);
     }
@@ -1629,8 +1629,10 @@ function editInning(game) {
   }));
 }
 
+function playScoringAvailable() { return Boolean(automaticScoringEndpoint(localMode)); }
+
 async function editCorrection(game) {
-  if (!localMode || !canEdit()) return;
+  if (!playScoringAvailable() || !canEdit()) return;
   const user = auth.currentUser, generation = authGeneration;
   const isCurrent = () => auth.currentUser === user && authGeneration === generation && currentUser?.uid === user?.uid && canEdit();
   const load = async () => {
@@ -1649,7 +1651,7 @@ async function editCorrection(game) {
 }
 
 async function editAutomaticScore(game) {
-  if (!localMode || !canScore(currentUser, game)) return;
+  if (!playScoringAvailable() || !canScore(currentUser, game)) return;
   const user = auth.currentUser, generation = authGeneration;
   const isCurrent = () => auth.currentUser === user && authGeneration === generation && currentUser?.uid === user?.uid &&
     canScore(currentUser, state.games.find(item => item.id === game.id));
