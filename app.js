@@ -47,6 +47,7 @@ import { rosterRevision, nextRosterRevision } from './roster-version.mjs';
 import { scoreHistoryEntry, openScoreHistory, correctionReason as validateCorrectionReason } from './score-history.mjs';
 import { baseLabel } from './base-occupancy.mjs';
 import { inningScoreUpdate, openInningEditor } from './inning-scores.mjs';
+import { createReporter, releaseFrom } from './error-reports.mjs';
 
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js';
 import {
@@ -67,6 +68,9 @@ import {
   connectFirestoreEmulator,
   serverTimestamp,
   Timestamp,
+  orderBy,
+  limit,
+  deleteDoc,
 } from 'https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js';
 import {
   getAuth,
@@ -569,7 +573,18 @@ function checkReady() {
 function showDbError(err) {
   console.error('Firestore error:', err);
   showBanner(dbErrorMessage(err, { online: navigator.onLine }), 'error');
+  fileProblem('database', err);
 }
+
+// Save a short, scrubbed problem report for site admins. Connection drops are not problems.
+const reportProblem = createReporter({ write: (id, entry) => setDoc(doc(db, 'clientErrors', id), { ...entry, createdAt: serverTimestamp() }) });
+const appRelease = releaseFrom(import.meta.url);
+function fileProblem(where, error) {
+  if (!currentUser?.uid || !currentUser.role || !navigator.onLine || error?.code === 'unavailable') return;
+  reportProblem({ error, where, path: window.location.pathname, uid: currentUser.uid, role: currentUser.role, release: appRelease });
+}
+window.addEventListener('error', event => fileProblem('script', event.error ?? event.message));
+window.addEventListener('unhandledrejection', event => fileProblem('promise', event.reason));
 
 // Phones drop signal often. Say so plainly instead of letting a save or load look stuck.
 for (const name of ['online', 'offline']) {
@@ -1931,6 +1946,7 @@ function renderAdminView() {
   document.getElementById('admin-refresh-btn').onclick = () => renderAdminView();
   document.getElementById('admin-invite-btn').onclick = createInvitation;
   renderInvitations();
+  renderProblemReports();
 
   const container = document.getElementById('admin-users-list');
   const noMsg     = document.getElementById('admin-no-users-msg');
@@ -1982,6 +1998,42 @@ function createInvitation() {
       return invitationUrl(ref.id);
     },
   });
+}
+
+async function renderProblemReports() {
+  const container = document.getElementById('admin-problems-list');
+  const clear = document.getElementById('admin-problems-clear-btn');
+  if (!container || currentUser?.role !== 'siteAdmin') return;
+  const uid = currentUser.uid;
+  try {
+    const snapshot = await getDocs(query(collection(db, 'clientErrors'), orderBy('createdAt', 'desc'), limit(30)));
+    if (currentUser?.uid !== uid || currentUser.role !== 'siteAdmin') return;
+    container.replaceChildren();
+    if (clear) clear.hidden = snapshot.empty;
+    if (snapshot.empty) { container.textContent = 'No problems reported.'; return; }
+    for (const item of snapshot.docs) {
+      const report = item.data();
+      const row = document.createElement('div'); row.className = 'admin-user-row';
+      const info = document.createElement('div'); info.className = 'admin-user-info';
+      const title = document.createElement('div'); title.className = 'admin-user-name'; title.textContent = report.message;
+      const when = report.createdAt?.toDate?.().toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }) ?? '';
+      const detail = document.createElement('div'); detail.className = 'admin-user-email';
+      detail.textContent = [when, ROLE_LABELS[report.role] ?? report.role, report.where, report.code, report.release === 'dev' ? '' : `release ${report.release.slice(0, 7)}`].filter(Boolean).join(' · ');
+      info.append(title, detail); row.append(info); container.append(row);
+    }
+    if (clear) clear.onclick = async () => {
+      if (currentUser?.uid !== uid || currentUser.role !== 'siteAdmin' || !confirm(`Clear these ${snapshot.size} problem reports?`)) return;
+      clear.disabled = true;
+      try { await Promise.all(snapshot.docs.map(item => deleteDoc(item.ref))); await renderProblemReports(); }
+      catch (error) { showDbError(error); }
+      finally { clear.disabled = false; }
+    };
+  } catch (error) {
+    if (currentUser?.uid !== uid) return;
+    // Until the database rules that allow reports are deployed, this list cannot load.
+    container.textContent = error?.code === 'permission-denied' ? 'Problem reports start once the updated database rules are deployed.' : 'Problem reports could not be loaded.';
+    if (clear) clear.hidden = true;
+  }
 }
 
 async function renderInvitations() {
