@@ -156,7 +156,7 @@ try {
   assert.equal((await getDoc(doc(scorer.db, 'scoreEvents', 'demo-game_1'))).data().reason, 'Single to left; runners on first and third.');
   assert.equal((await getDocs(query(collection(scorer.db, 'scoreEvents'), where('gameId', '==', 'demo-game')))).size, 2);
   const table = standings(teams, games);
-  assert.equal(table.find(row => row.name === 'Riverside').Pts, 3);
+  assert.equal(table.find(row => row.name === 'Riverside').W, 1);
   console.log('PASS: authenticated admin, player, parent, manager and scorer workflows in named recseason database.');
   const accessRuntime = openReminderRuntime('demo-recseason');
   const accessServer = createServer(accessRuntime.handler);

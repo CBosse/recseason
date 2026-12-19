@@ -264,7 +264,7 @@ service cloud.firestore {
         validScore(request.resource.data) && validLineScore(resource.data, request.resource.data) && event.gameId == id && validScoreEvent(event, resource.data, request.resource.data);
     }
     function scoringChanged() {
-      return request.resource.data.diff(resource.data).affectedKeys().hasAny(['homeScore', 'awayScore', 'inning', 'half', 'balls', 'strikes', 'outs', 'bases', 'lineScore', 'scoreCarry', 'lineScoreInning', 'scoreRevision', 'scoredBy']) ||
+      return request.resource.data.diff(resource.data).affectedKeys().hasAny(['homeScore', 'awayScore', 'inning', 'half', 'balls', 'strikes', 'outs', 'bases', 'lineScore', 'scoreCarry', 'lineScoreInning', 'scoreRevision', 'scoredBy', 'forfeit']) ||
         (request.resource.data.status != resource.data.status && request.resource.data.status in ['live', 'completed']);
     }
     match /scoreEvents/{id} {
@@ -286,10 +286,17 @@ service cloud.firestore {
     function organizerGameUpdate(id) {
       let before = resource.data;
       let after = request.resource.data;
-      let scoreOnly = after.diff(before).affectedKeys().hasOnly(['homeScore', 'awayScore', 'status', 'inning', 'half', 'balls', 'strikes', 'outs', 'bases', 'lineScore', 'scoreCarry', 'lineScoreInning', 'scoreRevision', 'scoredBy']);
-      return organizer() && ((scoreOnly && (before.status == after.status || after.status in ['live', 'completed'])) || (validAssignmentChanges(id) && scheduleAdvanced() &&
+      let scoreOnly = after.diff(before).affectedKeys().hasOnly(['homeScore', 'awayScore', 'status', 'inning', 'half', 'balls', 'strikes', 'outs', 'bases', 'lineScore', 'scoreCarry', 'lineScoreInning', 'scoreRevision', 'scoredBy', 'forfeit']);
+      return organizer() && validForfeit(before, after) && ((scoreOnly && (before.status == after.status || after.status in ['live', 'completed'])) || (validAssignmentChanges(id) && scheduleAdvanced() &&
         ((!hasRecordedScore(before) && !hasRecordedScore(after)) || (after.homeTeamId == before.homeTeamId && after.awayTeamId == before.awayTeamId)))) &&
         (before.status == after.status || validStatusTransition(before, after)) && (!scoringChanged() || hasScoreEvent(id));
+    }
+    // Only organizers record forfeits: the forfeiting side ('home' or 'away') must trail in a completed, hand-scored game.
+    function validForfeit(before, after) {
+      return (!after.keys().hasAny(['forfeit']) && !before.keys().hasAny(['forfeit'])) ||
+        (before.keys().hasAny(['forfeit']) && !after.keys().hasAny(['forfeit'])) ||
+        (after.keys().hasAny(['forfeit']) && !after.keys().hasAny(['automaticScoring', 'lineScore']) && after.status == 'completed' &&
+          ((after.forfeit == 'home' && after.awayScore > after.homeScore) || (after.forfeit == 'away' && after.homeScore > after.awayScore)));
     }
     function hasRecordedScore(d) {
       return d.status in ['live', 'completed'] || d.get('scoreRevision', 0) > 0 || d.get('homeScore', null) != null || d.get('awayScore', null) != null;

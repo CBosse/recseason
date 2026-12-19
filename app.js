@@ -18,7 +18,9 @@ import { gameCreationEndpoint, requestGameCreation } from './game-creation-clien
 import { createSubscriptions, writeResult } from './data-lifecycle.mjs';
 import { createPendingWrites } from './pending-writes.mjs';
 import { dbErrorMessage, connectTimeoutMessage, connectionNotice } from './connection-status.mjs';
-import { scoreUpdate, standings } from './results.mjs';
+import { formatGamesBack, formatPct, scoreUpdate, standings } from './results.mjs';
+import { canRecordForfeit, forfeitLabel, forfeitUpdate } from './forfeits.mjs';
+import { openForfeitEditor } from './forfeit-editor.mjs';
 import { newPlayerProfile } from './accounts.mjs';
 import { openGameEditor, validateGame, hasRecordedScore } from './game-editor.mjs';
 import { firebaseConfig, databaseId } from './firebase-config.js';
@@ -71,6 +73,7 @@ import {
   orderBy,
   limit,
   deleteDoc,
+  deleteField as removedField,
 } from 'https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js';
 import {
   getAuth,
@@ -1002,13 +1005,14 @@ function renderScheduleView() {
       const scoreDisplay = ['completed', 'live'].includes(game.status)
         ? `<span class="score-display">${game.homeScore} &ndash; ${game.awayScore}</span>`
         : `<span class="score-vs">vs</span>`;
+      const forfeitNote = forfeitLabel(game);
 
       const editBtnHtml = canEdit()
-        ? `<button class="btn btn-ghost btn-sm edit-game-btn">${game.status === 'cancelled' ? 'Reschedule' : 'Edit game'}</button>${game.status !== 'cancelled' ? '<button class="btn btn-ghost btn-sm edit-score-btn">Edit Score</button>' : ''}${game.status === 'scheduled' ? '<button class="btn btn-ghost btn-sm cancel-game-btn">Cancel game</button>' : ''}` : '';
+        ? `<button class="btn btn-ghost btn-sm edit-game-btn">${game.status === 'cancelled' ? 'Reschedule' : 'Edit game'}</button>${game.status !== 'cancelled' ? '<button class="btn btn-ghost btn-sm edit-score-btn">Edit Score</button>' : ''}${canRecordForfeit(game) ? `<button class="btn btn-ghost btn-sm forfeit-game-btn">${game.forfeit ? 'Change forfeit' : 'Record forfeit'}</button>` : ''}${game.status === 'scheduled' ? '<button class="btn btn-ghost btn-sm cancel-game-btn">Cancel game</button>' : ''}` : '';
 
       li.innerHTML = `
         <span class="game-time">${escHtml(formatTime(game.time))}</span>
-        <span class="game-field">${escHtml(game.fieldName)}${game.status === 'cancelled' ? ' (Cancelled)' : game.status === 'live' ? ' (Live)' : ''}</span>
+        <span class="game-field">${escHtml(game.fieldName)}${game.status === 'cancelled' ? ' (Cancelled)' : game.status === 'live' ? ' (Live)' : ''}${forfeitNote ? ` (${escHtml(forfeitNote)})` : ''}</span>
         <span class="game-matchup">
           <span class="team-name-home">${escHtml(game.homeName)}</span>
           ${scoreDisplay}
@@ -1019,6 +1023,7 @@ function renderScheduleView() {
       li.querySelector('.edit-score-btn')?.addEventListener('click', () => showInlineScoreEdit(li, game));
       li.querySelector('.edit-game-btn')?.addEventListener('click', () => editGame(game));
       li.querySelector('.cancel-game-btn')?.addEventListener('click', () => cancelGame(game));
+      li.querySelector('.forfeit-game-btn')?.addEventListener('click', () => recordForfeit(game));
       if (canEdit() && reminderEndpoint(localMode)) {
         for (const [kind, label] of [['rsvp-reminder', 'Reminder status'], ['cancellation', 'Cancellation status'], ['reschedule', 'Reschedule status']]) {
           const status = document.createElement('button'); status.className = 'btn btn-ghost btn-sm'; status.textContent = label;
@@ -1304,11 +1309,30 @@ function showInlineScoreEdit(li, game) {
       if (snapshot.data().automaticScoring !== undefined) throw new Error('Use play scoring for this automatic game.');
       if ((snapshot.data().scoreRevision ?? 0) !== (game.scoreRevision ?? 0)) throw new Error('The score changed in another session. Reopen the editor.');
       const patch = { ...updates, scoreRevision: (snapshot.data().scoreRevision ?? 0) + 1, scoredBy: uid };
-      transaction.update(ref, patch);
+      transaction.update(ref, snapshot.data().forfeit === undefined ? patch : { ...patch, forfeit: removedField() });
       transaction.set(doc(db, 'scoreEvents', `${game.id}_${patch.scoreRevision}`), { ...scoreHistoryEntry(game.id, snapshot.data(), patch, uid, correctionReason.value), recordedAt: serverTimestamp() });
     }));
     if (saved) showBanner('Result saved.', 'success');
     button.disabled = false;
+  });
+}
+
+function recordForfeit(game) {
+  if (!canEdit() || !canRecordForfeit(game)) return;
+  const uid = currentUser.uid;
+  openForfeitEditor(game, async ({ side, reason }) => {
+    await runTransaction(db, async transaction => {
+      const ref = doc(db, 'games', game.id);
+      const snapshot = await transaction.get(ref);
+      if (!canEdit() || currentUser.uid !== uid) throw new Error('Your session changed.');
+      if (!snapshot.exists()) throw new Error('This game was removed. Refresh the schedule.');
+      const current = snapshot.data();
+      if ((current.scoreRevision ?? 0) !== (game.scoreRevision ?? 0)) throw new Error('The score changed in another session. Reopen the forfeit editor.');
+      const patch = { ...forfeitUpdate(current, side), scoreRevision: (current.scoreRevision ?? 0) + 1, scoredBy: uid };
+      transaction.update(ref, patch);
+      transaction.set(doc(db, 'scoreEvents', `${game.id}_${patch.scoreRevision}`), { ...scoreHistoryEntry(game.id, current, patch, uid, reason), recordedAt: serverTimestamp() });
+    });
+    showBanner('Forfeit recorded.', 'success');
   });
 }
 
@@ -1694,18 +1718,17 @@ function renderLeagueView() {
   const rows = computeStandings();
   let html = `<table class="standings-table"><thead><tr>
     <th class="standings-rank">#</th><th>Team</th>
-    <th>GP</th><th>W</th><th>L</th><th>T</th><th>GF</th><th>GA</th><th>GD</th><th>Pts</th>
+    <th>GP</th><th>W</th><th>L</th><th>T</th><th><abbr title="Win percentage (ties count as half a win)">PCT</abbr></th><th><abbr title="Games back">GB</abbr></th><th><abbr title="Runs scored">RS</abbr></th><th><abbr title="Runs allowed">RA</abbr></th><th><abbr title="Run differential">DIFF</abbr></th><th><abbr title="Forfeits">F</abbr></th>
   </tr></thead><tbody>`;
   rows.forEach((row, i) => {
-    const gd = row.GF - row.GA;
     html += `<tr${i === 0 ? ' class="standings-leader"' : ''}>
       <td class="standings-rank">${i + 1}</td><td>${escHtml(row.name)}</td>
       <td>${row.GP}</td><td>${row.W}</td><td>${row.L}</td><td>${row.T}</td>
-      <td>${row.GF}</td><td>${row.GA}</td><td>${gd > 0 ? '+' : ''}${gd}</td>
-      <td><strong>${row.Pts}</strong></td>
+      <td><strong>${formatPct(row.PCT)}</strong></td><td>${formatGamesBack(row.GB)}</td>
+      <td>${row.RS}</td><td>${row.RA}</td><td>${row.DIFF > 0 ? '+' : ''}${row.DIFF}</td><td>${row.F}</td>
     </tr>`;
   });
-  container.innerHTML = html + '</tbody></table>';
+  container.innerHTML = html + '</tbody></table><p class="muted standings-note">Ranked by win percentage. Ties go to fewest forfeits, then head-to-head record, run differential and fewest runs allowed.</p>';
 }
 
 function computeStandings() {

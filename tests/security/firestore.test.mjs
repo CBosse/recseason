@@ -13,6 +13,7 @@ import { scoreHistoryEntry } from '../../score-history.mjs';
 import { nextRulesProfile, gameRulesSnapshot } from '../../league-rules.mjs';
 import { scheduleChangeUpdate } from '../../schedule-history.mjs';
 import { automaticScoreEntry } from '../../automatic-scoring.mjs';
+import { forfeitReason, forfeitUpdate } from '../../forfeits.mjs';
 let env;
 const profile = (uid, role, extra = {}) => ({ ...newPlayerProfile({ uid, email: `${uid}@example.test` }, uid), role, ...extra });
 const game = { status: 'scheduled', homeTeamId: 'a', awayTeamId: 'b', homeName: 'Home', awayName: 'Away', fieldName: 'Main', durationMinutes: 90, scorekeeperId: 'scorer', date: '2026-09-25', time: '18:00', fieldId: 'main' };
@@ -612,6 +613,42 @@ test('organizer scoring enforces counter bounds even with matching history', asy
   batch.update(doc(db, 'games', 'counter-check'), patch);
   batch.set(doc(db, 'scoreEvents', 'counter-check_1'), { ...scoreHistoryEntry('counter-check', before, patch, 'admin'), recordedAt: serverTimestamp() });
   await assertSucceeds(batch.commit());
+});
+
+test('only organizers record forfeits, with history, a completed game and the forfeiting team trailing', async () => {
+  const id = 'forfeit-check';
+  const before = { ...game };
+  await env.withSecurityRulesDisabled(context => setDoc(doc(context.firestore(), 'games', id), before));
+  const attempt = (uid, current, patch, reason = '') => {
+    const db = dbFor(uid);
+    const batch = writeBatch(db);
+    batch.update(doc(db, 'games', id), patch);
+    batch.set(doc(db, 'scoreEvents', `${id}_${patch.scoreRevision}`), { ...scoreHistoryEntry(id, current, { ...patch, scoredBy: uid }, uid, reason), recordedAt: serverTimestamp() });
+    return batch.commit();
+  };
+  const forfeit = (uid, side, extra = {}) => ({ ...forfeitUpdate(before, side), scoreRevision: 1, scoredBy: uid, ...extra });
+  await assertFails(attempt('scorer', before, forfeit('scorer', 'home'), forfeitReason(before, 'home')));
+  for (const invalid of [{ forfeit: 'both' }, { forfeit: true }, { status: 'live' }, { homeScore: 7, awayScore: 0 }, { homeScore: 0, awayScore: 0 }]) {
+    await assertFails(attempt('organizer', before, forfeit('organizer', 'home', invalid), forfeitReason(before, 'home')));
+  }
+  const recorded = forfeit('organizer', 'home');
+  await assertSucceeds(attempt('organizer', before, recorded, forfeitReason(before, 'home')));
+  const afterForfeit = { ...before, ...recorded };
+  const organizerDb = dbFor('organizer');
+  await assertFails(updateDoc(doc(organizerDb, 'games', id), { forfeit: 'away' }));
+  await assertFails(updateDoc(doc(organizerDb, 'games', id), { forfeit: deleteField() }));
+  const switched = { homeScore: 7, awayScore: 0, status: 'completed', forfeit: 'away', scoreRevision: 2, scoredBy: 'organizer' };
+  await assertSucceeds(attempt('organizer', afterForfeit, switched, forfeitReason(before, 'away')));
+  const played = { ...afterForfeit, ...switched };
+  const cleared = { homeScore: 5, awayScore: 4, status: 'completed', forfeit: deleteField(), scoreRevision: 3, scoredBy: 'organizer' };
+  const db = dbFor('organizer');
+  const batch = writeBatch(db);
+  batch.update(doc(db, 'games', id), cleared);
+  batch.set(doc(db, 'scoreEvents', `${id}_3`), { ...scoreHistoryEntry(id, played, { homeScore: 5, awayScore: 4, status: 'completed', scoreRevision: 3 }, 'organizer', 'Game was played after all'), recordedAt: serverTimestamp() });
+  await assertSucceeds(batch.commit());
+  const final = (await getDoc(doc(db, 'games', id))).data();
+  assert.equal(final.forfeit, undefined);
+  assert.equal(final.homeScore, 5);
 });
 
 test('game lifecycle prevents backward score transitions and preserves unscored rescheduling', async () => {
