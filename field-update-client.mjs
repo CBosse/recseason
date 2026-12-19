@@ -1,7 +1,8 @@
+import { serviceEndpoint } from './league-service.mjs';
 import { fieldUpdate } from './field-data.mjs';
 
 const path = '/api/fields/update';
-export const fieldUpdateEndpoint = localMode => localMode ? `http://127.0.0.1:8082${path}` : null;
+export const fieldUpdateEndpoint = localMode => serviceEndpoint(path, localMode, 'fieldUpdates');
 const uncertain = () => Object.assign(new Error('Save could not be confirmed. Close and reopen the field editor before trying again.'), { requiresRefresh: true });
 
 export async function requestFieldUpdate({ endpoint, fieldId, expectedScheduleRevision, values, user, isCurrent, fetcher = fetch }) {

@@ -6,7 +6,7 @@ const options = () => ({ endpoint: fieldDeletionEndpoint(true), fieldId: 'main',
 const response = (status = 200, value = { status: 'deleted' }) => ({ status, json: async () => value });
 
 test('field removal sends its revision without ambient credentials or claimed identity', async () => {
-  assert.equal(fieldDeletionEndpoint(false), null);
+  assert.equal(fieldDeletionEndpoint(false), 'https://recseason-api-327987648702.us-central1.run.app/api/fields/delete');
   assert.deepEqual(await requestFieldDeletion({ ...options(), fetcher: async (url, init) => {
     assert.equal(url, fieldDeletionEndpoint(true)); assert.equal(init.credentials, 'omit'); assert.equal(init.redirect, 'error');
     assert.deepEqual(JSON.parse(init.body), { fieldId: 'main', expectedScheduleRevision: 2 });

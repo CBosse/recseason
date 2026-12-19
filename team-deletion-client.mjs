@@ -1,6 +1,6 @@
-const productionEndpoint = null;
+import { serviceEndpoint } from './league-service.mjs';
 const path = '/api/teams/delete';
-export const teamDeletionEndpoint = localMode => localMode ? `http://127.0.0.1:8082${path}` : productionEndpoint;
+export const teamDeletionEndpoint = localMode => serviceEndpoint(path, localMode, 'teamRemoval');
 
 export async function requestTeamDeletion({ endpoint, teamId, expectedRosterRevision, expectedScheduleRevision, user, isCurrent, fetcher = fetch }) {
   if (!endpoint) throw new Error('Team removal is temporarily unavailable. Please try again after the league service is enabled.');

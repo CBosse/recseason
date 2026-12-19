@@ -1,6 +1,7 @@
+import { serviceEndpoint } from './league-service.mjs';
 import { profileAccess, validAccessShape, validateProfileAccess } from './profile-access.mjs';
 const path = '/api/accounts/access';
-export const profileAccessEndpoint = local => local ? `http://127.0.0.1:8082${path}` : null;
+export const profileAccessEndpoint = local => serviceEndpoint(path, local, 'accountAccess');
 const refresh = message => Object.assign(new Error(message), { requiresRefresh: true });
 const uncertain = () => refresh('Save could not be confirmed. Close and reopen account access before trying again.');
 

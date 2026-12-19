@@ -14,7 +14,7 @@ test('creation client captures inputs before token refresh and matches returned 
     assert.deepEqual(JSON.parse(options.body), { gameId: 'game', expectedScheduleRevision: 4, values }); return response();
   };
   assert.deepEqual(await requestGameCreation(args), { status: 'created', gameId: 'game' });
-  assert.equal(gameCreationEndpoint(false), null);
+  assert.equal(gameCreationEndpoint(false), 'https://recseason-api-327987648702.us-central1.run.app/api/games/create');
 });
 test('creation client rejects unsafe endpoints, invalid inputs and stale sessions before sending', async () => {
   for (const patch of [{ endpoint: 'http://foreign.test/api/games/create' }, { endpoint: 'https://user:pass@example.test/api/games/create' },
