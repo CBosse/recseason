@@ -10,19 +10,77 @@ export function scoreUpdate(home, away) {
   return { homeScore: parseScore(home), awayScore: parseScore(away), status: 'completed' };
 }
 
-export function standings(teams, games) {
-  const rows = new Map(teams.map(team => [team.id, { id: team.id, name: team.name, GP: 0, W: 0, L: 0, T: 0, GF: 0, GA: 0, Pts: 0 }]));
+// Ties count as half a win, as most rec softball leagues publish it.
+export function winPct({ W, L, T }) {
+  const played = W + L + T;
+  return played === 0 ? 0 : (W + T / 2) / played;
+}
+
+export function formatPct(pct) {
+  return pct >= 1 ? '1.000' : pct.toFixed(3).replace(/^0/, '');
+}
+
+function countedGames(teams, games) {
+  const ids = new Set(teams.map(team => team.id));
+  const counted = [];
   for (const game of games) {
     if (game.status !== 'completed' || game.homeTeamId === game.awayTeamId) continue;
-    const home = rows.get(game.homeTeamId), away = rows.get(game.awayTeamId);
-    if (!home || !away) continue;
-    let hs, as;
-    try { hs = parseScore(game.homeScore); as = parseScore(game.awayScore); }
+    if (!ids.has(game.homeTeamId) || !ids.has(game.awayTeamId)) continue;
+    let homeScore, awayScore;
+    try { homeScore = parseScore(game.homeScore); awayScore = parseScore(game.awayScore); }
     catch { continue; }
-    home.GP++; away.GP++; home.GF += hs; home.GA += as; away.GF += as; away.GA += hs;
-    if (hs > as) { home.W++; home.Pts += 3; away.L++; }
-    else if (as > hs) { away.W++; away.Pts += 3; home.L++; }
-    else { home.T++; away.T++; home.Pts++; away.Pts++; }
+    const forfeit = ['home', 'away'].includes(game.forfeit) ? game.forfeit : null;
+    counted.push({ home: game.homeTeamId, away: game.awayTeamId, homeScore, awayScore, forfeit });
   }
-  return [...rows.values()].sort((a, b) => b.Pts - a.Pts || (b.GF - b.GA) - (a.GF - a.GA) || b.GF - a.GF || a.name.localeCompare(b.name));
+  return counted;
+}
+
+function headToHeadPct(teamId, group, games) {
+  const record = { W: 0, L: 0, T: 0 };
+  for (const game of games) {
+    const opponent = game.home === teamId ? game.away : game.away === teamId ? game.home : null;
+    if (!opponent || !group.has(opponent)) continue;
+    const scored = game.home === teamId ? game.homeScore : game.awayScore;
+    const allowed = game.home === teamId ? game.awayScore : game.homeScore;
+    if (scored > allowed) record.W++; else if (allowed > scored) record.L++; else record.T++;
+  }
+  return winPct(record);
+}
+
+// Order: win percentage, then among tied teams fewest forfeits, head-to-head
+// win percentage, run differential, fewest runs allowed, then name.
+export function standings(teams, games) {
+  const rows = new Map(teams.map(team => [team.id, { id: team.id, name: team.name, GP: 0, W: 0, L: 0, T: 0, PCT: 0, GB: 0, RS: 0, RA: 0, DIFF: 0, F: 0 }]));
+  const counted = countedGames(teams, games);
+  for (const game of counted) {
+    const home = rows.get(game.home), away = rows.get(game.away);
+    home.GP++; away.GP++;
+    home.RS += game.homeScore; home.RA += game.awayScore; away.RS += game.awayScore; away.RA += game.homeScore;
+    if (game.forfeit === 'home') home.F++;
+    if (game.forfeit === 'away') away.F++;
+    if (game.homeScore > game.awayScore) { home.W++; away.L++; }
+    else if (game.awayScore > game.homeScore) { away.W++; home.L++; }
+    else { home.T++; away.T++; }
+  }
+  const list = [...rows.values()];
+  for (const row of list) { row.PCT = winPct(row); row.DIFF = row.RS - row.RA; }
+
+  const tiedGroups = new Map();
+  for (const row of list) {
+    const key = row.PCT.toFixed(12);
+    if (!tiedGroups.has(key)) tiedGroups.set(key, new Set());
+    tiedGroups.get(key).add(row.id);
+  }
+  const h2h = new Map(list.map(row => [row.id, headToHeadPct(row.id, tiedGroups.get(row.PCT.toFixed(12)), counted)]));
+  list.sort((a, b) => b.PCT - a.PCT || a.F - b.F || h2h.get(b.id) - h2h.get(a.id) ||
+    b.DIFF - a.DIFF || a.RA - b.RA || a.name.localeCompare(b.name));
+
+  const leader = list.find(row => row.GP > 0);
+  for (const row of list) row.GB = leader ? ((leader.W - row.W) + (row.L - leader.L)) / 2 : 0;
+  return list;
+}
+
+export function formatGamesBack(gb) {
+  if (gb <= 0) return '–';
+  return Number.isInteger(gb) ? String(gb) : gb.toFixed(1);
 }
